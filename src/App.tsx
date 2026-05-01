@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Calculator, CircleDollarSign, Info, RotateCcw, TrendingDown, X } from "lucide-react";
 import { calculateTax, defaultDeductions, taxBrackets, type Deduction, type MonthlyTax } from "./tax";
 
@@ -13,6 +13,13 @@ const percentFormatter = new Intl.NumberFormat("zh-CN", {
   maximumFractionDigits: 2,
 });
 
+const savedInputsKey = "income-tax-calculator-inputs-v1";
+
+type SavedInputs = {
+  salary: string;
+  deductions: Deduction[];
+};
+
 function parseAmount(value: string) {
   return Number(value.replaceAll(",", "")) || 0;
 }
@@ -25,15 +32,65 @@ function formatPercent(value: number) {
   return percentFormatter.format(value);
 }
 
+function getSavedInputs(): SavedInputs {
+  if (typeof window === "undefined") {
+    return {
+      salary: "30000",
+      deductions: defaultDeductions,
+    };
+  }
+
+  try {
+    const saved = window.localStorage.getItem(savedInputsKey);
+    if (!saved) {
+      return {
+        salary: "30000",
+        deductions: defaultDeductions,
+      };
+    }
+
+    const parsed = JSON.parse(saved) as Partial<SavedInputs>;
+    const savedDeductions = Array.isArray(parsed.deductions) ? parsed.deductions : [];
+    const deductions = defaultDeductions.map((item) => {
+      const savedItem = savedDeductions.find((deduction) => deduction.id === item.id);
+      return {
+        ...item,
+        value: Number(savedItem?.value) || 0,
+      };
+    });
+
+    return {
+      salary: typeof parsed.salary === "string" ? parsed.salary : "30000",
+      deductions,
+    };
+  } catch {
+    return {
+      salary: "30000",
+      deductions: defaultDeductions,
+    };
+  }
+}
+
 export default function App() {
-  const [salary, setSalary] = useState("30000");
-  const [deductions, setDeductions] = useState<Deduction[]>(defaultDeductions);
+  const savedInputs = useMemo(() => getSavedInputs(), []);
+  const [salary, setSalary] = useState(savedInputs.salary);
+  const [deductions, setDeductions] = useState<Deduction[]>(savedInputs.deductions);
   const [showRules, setShowRules] = useState(false);
   const monthlySalary = parseAmount(salary);
   const summary = useMemo(
     () => calculateTax(monthlySalary, deductions),
     [monthlySalary, deductions],
   );
+
+  useEffect(() => {
+    window.localStorage.setItem(
+      savedInputsKey,
+      JSON.stringify({
+        salary,
+        deductions,
+      }),
+    );
+  }, [salary, deductions]);
 
   function updateDeduction(id: string, value: string) {
     const amount = parseAmount(value);
